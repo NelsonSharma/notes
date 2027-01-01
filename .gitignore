@@ -1,0 +1,22 @@
+
+# folders
+data/
+temp/
+archives/
+*.tar.gz
+*.tar
+*.gz
+*.zip
+# config
+mime.types
+nginx.conf
+passwd.ht
+server.key
+server.crt
+settings.json
+session.json
+# temporary
+nginx.pid
+access.log
+error.log
+
