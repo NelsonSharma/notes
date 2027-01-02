@@ -12,7 +12,7 @@ SETTINGS="settings.json"
 DEFAULT_BRAND="Notes"
 DEFAULT_ICON="📝"
 DEFAULT_THEME="light"
-DEFAULT_SORT="created-desc"
+DEFAULT_SORT="modified-desc"
 SERVER_KEY="server.key"
 SERVER_CRT="server.crt"
 TAR_NAME="backup.tar.gz"
@@ -196,6 +196,7 @@ EOF
         Dark themes ~ midnight graphite forest amoled plum ember"
     theme=${choice:-$DEFAULT_THEME}
     prompt "Press Enter to keep the default sorting ($DEFAULT_SORT), or enter a sorting order.
+        Modification date ~ modified-desc modified-asc 
         Creation date ~ created-desc created-asc 
         Note title ~ title-asc title-desc 
         Label order ~ label-asc label-desc"
