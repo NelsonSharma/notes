@@ -245,6 +245,7 @@ button:disabled,input[type=checkbox]:disabled{cursor:not-allowed;opacity:.55}
 <h2 id="sessionTitle">Checking session…</h2>
 <p id="sessionMessage"></p>
 <button id="sessionAction" class="primary" hidden></button>
+<button id="sessionRead" type="button" hidden>Continue reading</button>
 </section>
 <div class="shell" id="shell" hidden><aside id="notesSidebar"><div class="brand"><span id="brandIcon" aria-hidden="true"></span><strong id="brandName"></strong></div><div class="row filters"><select id="sort" aria-label="Sort notes"><option value="created-desc">Created · newest</option><option value="created-asc">Created · oldest</option><option value="title-asc">Title · A–Z</option><option value="title-desc">Title · Z–A</option><option value="label-asc">Label · ascending</option><option value="label-desc">Label · descending</option></select><button id="refresh" type="button" class="icon-btn" title="Refresh notes" aria-label="Refresh notes"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v6h-6M4 20v-6h6M20 10a8 8 0 0 0-14-4M4 14a8 8 0 0 0 14 4"/></svg></button></div><nav id="list" aria-label="Notes"></nav><div class="row search-row"><input class="search" id="search" type="search" placeholder="Search" aria-label="Search titles and filenames"><button id="new" data-write type="button" class="icon-btn primary" title="New note" aria-label="New note"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="label-head"><button id="allNotes" type="button" class="icon-btn" title="All notes" aria-label="All notes" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button><button id="unlabeledNotes" type="button" class="icon-btn" title="Unlabeled" aria-label="Unlabeled" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M3 3h9l9 9-3.5 3.5M3 7v5l9 9 3.5-3.5"/></svg></button><strong><small id="count"></small></strong><button id="newLabel" data-write type="button" class="icon-btn" title="Create label" aria-label="Create label"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h9l9 9-9 9-9-9zM7.5 7.5h.01M15 3v6m-3-3h6"/></svg></button></div><nav id="labelNav" aria-label="Labels"></nav><div class="theme"><select id="theme" aria-label="Theme"><optgroup label="Light"><option value="light">Light</option><option value="paper">Paper</option><option value="mint">Mint</option><option value="sky">Sky</option><option value="lavender">Lavender</option><option value="sand">Sand</option></optgroup><optgroup label="Dark"><option value="midnight">Midnight</option><option value="graphite">Graphite</option><option value="forest">Forest</option><option value="amoled">AMOLED</option><option value="plum">Plum</option><option value="ember">Ember</option></optgroup></select><button id="endSession" data-write type="button" class="icon-btn primary" title="End Session" aria-label="End Session"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10M6 5.5a9 9 0 1 0 12 0"/></svg></button></div></aside><main class="main"><div class="top"><button id="mobile" type="button" class="icon-btn" title="Back to notes" aria-label="Back to notes"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 5-7 7 7 7M5 12h15"/></svg></button>
 <button id="toggleSidebar" type="button" class="icon-btn" title="Hide sidebar"
@@ -3437,48 +3438,89 @@ function sessionScreen(title,message,action='Reload',handler=()=>location.reload
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
     visible('shell',false);
     visible('sessionPanel',true);
+    visible('sessionRead',false);
     $('sessionTitle').textContent=title;
     $('sessionMessage').textContent=message;
     $('sessionAction').textContent=action;
     $('sessionAction').onclick=handler;
     visible('sessionAction',true);
 }
+
 async function readSession(){
     try{return await (await request(sessionURL)).json()}
     catch(e){if(e.code===404)return null;throw e}
 }
+
+function showSessionApp(){
+    visible('sessionPanel',false);
+    visible('shell',true);
+    visible('endSession',!!sessionId);
+    return run(loadApp);
+}
+
+async function claimSession(){
+    const id=uid();
+    await request(sessionURL,'PUT',JSON.stringify({
+        id,started:new Date().toISOString()
+    }));
+    sessionId=id;
+    visible('endSession',true);
+}
+
 function endSessionView(ended){
     sessionId=null;
+    visible('endSession',false);
     setNote(null);
-    sessionScreen(ended?'Session ended':'Session invalidated','Reload to start a new session.');
+    sessionScreen(ended?'Session ended':'Session invalidated',
+        'Reload to start a new session.');
 }
+
 async function checkSession(){
-    if(!canWrite||!sessionId||sessionId!==(await readSession())?.id){
-        if(sessionId)endSessionView(false);
+    if(!canWrite)throw Error('This instance is read-only.');
+    const current=await readSession();
+
+    if(sessionId){
+        if(sessionId===current?.id)return;
+        endSessionView(false);
         throw Error('Session invalidated.');
     }
+
+    if(current){
+        const answer=await ask('Active session detected',
+            [el('p','Started '+date(current.started))],
+            ['Take over session','Cancel']);
+        if(answer!=='Take over session')throw Error('Editing cancelled.');
+    }
+
+    await claimSession();
 }
+
 async function startSession(takeover=false){
     visible('sessionAction',false);
+    visible('sessionRead',false);
     try{
         if(!takeover){
             const current=await readSession();
             if(current){
-                sessionScreen('Active session detected','Started '+date(current.started),'Take over session',()=>startSession(true));
+                sessionScreen('Active session detected','Started '+date(current.started),
+                    'Take over session',()=>startSession(true));
+                $('sessionRead').onclick=showSessionApp;
+                visible('sessionRead',true);
                 return;
             }
         }
-        const id=uid();
-        await request(sessionURL,'PUT',JSON.stringify({id,started:new Date().toISOString()}));
-        sessionId=id;
-        visible('sessionPanel',false);
-        visible('shell',true);
-        await run(loadApp);
+        await claimSession();
+        await showSessionApp();
     }catch(e){sessionScreen('Could not start session',e.message)}
 }
+
 $('endSession').onclick=()=>{
-    if(canLeave())run(async()=>{
-        await req(sessionURL,'DELETE');
+    if(canLeave())return run(async()=>{
+        if(!sessionId||sessionId!==(await readSession())?.id){
+            endSessionView(false);
+            return;
+        }
+        await request(sessionURL,'DELETE');
         endSessionView(true);
     });
 };
